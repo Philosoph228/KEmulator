@@ -104,6 +104,8 @@ public abstract class Canvas extends Displayable {
 	}
 
 	public void _invokeKeyReleased(final int n) {
+		final int mBefore = this.m_keyStates;
+		final int vBefore = this.vKeyStates;
 		int i = 1 << this.getGameAction(n);
 		if ((m_keyStates & i) != 0)
 			m_keyStates &= ~i;
@@ -112,17 +114,37 @@ public abstract class Canvas extends Displayable {
 		if ((vKeyStates & i) != 0)
 			vKeyStates &= ~i;
 
-		this.keyReleased(n);
+		try {
+			this.keyReleased(n);
+		} catch (Throwable t) {
+			this.m_keyStates = mBefore;
+			this.vKeyStates = vBefore;
+			t.printStackTrace();
+		}
 	}
 
 	public void _invokeKeyPressed(final int n) {
-		this.m_keyStates |= 1 << this.getGameAction(n);
-		this.vKeyStates |= getKeyBit(n);
-		this.keyPressed(n);
+		final int gaMask = 1 << this.getGameAction(n);
+		final int vkMask = getKeyBit(n);
+		final int mBefore = this.m_keyStates;
+		final int vBefore = this.vKeyStates;
+		this.m_keyStates |= gaMask;
+		this.vKeyStates |= vkMask;
+		try {
+			this.keyPressed(n);
+		} catch (Throwable t) {
+			this.m_keyStates = mBefore;
+			this.vKeyStates = vBefore;
+			t.printStackTrace();
+		}
 	}
 
 	public void _invokeKeyRepeated(final int n) {
-		this.keyRepeated(n);
+		try {
+			this.keyRepeated(n);
+		} catch (Throwable t) {
+			t.printStackTrace();
+		}
 	}
 
 	public void _invokeHideNotify() {
