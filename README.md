@@ -27,6 +27,18 @@ System:
 ### Building
 - Build artifacts: `KEmulator_win`, `KEmulator_x64`, `m3g_lwjgl`, `m3g_swerve`, `micro3d_dll`, `micro3d_gl`
 
+## Building with Gradle
+- Use JDK 21 for Gradle runtime (recommended on Windows):
+  - `set JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-21.0.4.7-hotspot`
+- Build and publish `home/KEmulator.jar`:
+  - `gradlew.bat clean build --no-daemon`
+- Optional custom base jar:
+  - `gradlew.bat clean build -PbaseJar="C:\path\to\KEmulator.jar"`
+
+Notes:
+- The Gradle build always publishes a runnable `home/KEmulator.jar`.
+- If patched Java sources cannot be compiled against the chosen base jar, the build falls back to publishing the base jar unchanged and prints a warning.
+
 ## Developing in Eclipse IDE
 ### Importing project
 - Open `eclipse` directory as workspace in Eclipse IDE
@@ -47,7 +59,7 @@ System:
 - [JNA](https://github.com/java-native-access/jna) 5.7.0
 - [ASM](https://asm.ow2.io/) 5.2
 - [vlcj](https://github.com/caprica/vlcj) 4.7.3
-- [JInput](https://github.com/jinput/jinput) 2.0.5
+- [JInput](https://github.com/jinput/jinput) 2.0.10
 - [jutils](https://github.com/jinput/jutils) 1.0.0
 - [java-discord-rpc](https://github.com/MinnDevelopment/java-discord-rpc) 2.0.1
 - [webcam-capture](https://github.com/sarxos/webcam-capture) 0.3.12
