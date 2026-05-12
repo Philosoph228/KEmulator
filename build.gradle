@@ -1,0 +1,138 @@
+plugins {
+    id 'base'
+}
+
+def baseJarCandidates = [
+        file("$projectDir/../kemnnx64/KEmulator.jar"),
+        file("$projectDir/home/KEmulator.jar")
+]
+def configuredBaseJar = project.findProperty("baseJar") ? file(project.property("baseJar")) : null
+def baseKemulatorJar = configuredBaseJar ?: baseJarCandidates.find { it.exists() }
+
+def patchedSources = files(
+        "src/main/emulator/Controllers.java",
+        "src/main/emulator/Settings.java",
+        "src/main/emulator/Emulator.java",
+        "x64/src/main/emulator/EmulatorPlatform.java",
+        "src/midp/javax/microedition/lcdui/Canvas.java",
+        "src/midp/javax/microedition/lcdui/game/GameCanvas.java"
+)
+def projectSourceRoots = [
+        "src/main",
+        "src/midp",
+        "src/media",
+        "src/3d",
+        "src/nokia",
+        "src/nnapi",
+        "src/oem",
+        "uei_src",
+        "m3g_lwjgl/src",
+        "m3g_swerve/src",
+        "micro3d_gl/src",
+        "micro3d_dll/src",
+        "x64/src/main",
+        "win/src/main"
+]
+
+def compileOutputDir = layout.buildDirectory.dir("patched-classes")
+def distDir = layout.buildDirectory.dir("dist")
+def javacCandidates = [
+        file("$projectDir/.gradle-dist/jdk8/jdk8u452-b09/bin/javac.exe"),
+        file("C:/Program Files/Eclipse Adoptium/jdk-17.0.16.8-hotspot/bin/javac.exe"),
+        file("C:/Program Files/Eclipse Adoptium/jdk-21.0.4.7-hotspot/bin/javac.exe"),
+        file("C:/Program Files/Eclipse Adoptium/jdk-24.0.2.12-hotspot/bin/javac.exe")
+]
+def javacExe = javacCandidates.find { it.exists() }
+def jarExe = javacExe == null ? null : file(javacExe.absolutePath.replace("javac.exe", "jar.exe"))
+
+configurations {
+    patchCompile
+}
+
+dependencies {
+    patchCompile fileTree(dir: "lib", include: ["*.jar"])
+    patchCompile fileTree(dir: "home", include: ["*.jar"])
+    if (baseKemulatorJar != null) {
+        patchCompile files(baseKemulatorJar)
+    }
+}
+
+tasks.register("verifyBaseJar") {
+    doLast {
+        if (baseKemulatorJar == null || !baseKemulatorJar.exists()) {
+            throw new GradleException("Base KEmulator.jar not found. Put it in home/ or pass -PbaseJar=<path>.")
+        }
+        if (javacExe == null) {
+            throw new GradleException("javac.exe not found. Install JDK 17+ or adjust javac path in build.gradle.")
+        }
+        if (jarExe == null || !jarExe.exists()) {
+            throw new GradleException("jar.exe not found near javac. Install JDK 17+ or adjust path in build.gradle.")
+        }
+        logger.lifecycle("Using base jar: ${baseKemulatorJar}")
+        logger.lifecycle("Using javac: ${javacExe}")
+    }
+}
+
+tasks.register("compilePatchedClasses", Exec) {
+    dependsOn "verifyBaseJar"
+    inputs.files(patchedSources)
+    outputs.dir(compileOutputDir)
+    doFirst {
+        delete compileOutputDir.get().asFile
+        mkdir compileOutputDir.get().asFile
+    }
+    def patchCompileClasspath = files(
+            fileTree(dir: "lib", include: ["*.jar"]),
+            fileTree(dir: "home", include: ["*.jar"]),
+            baseKemulatorJar
+    ).asPath
+    commandLine(
+            ([javacExe.absolutePath,
+              "-source", "8",
+              "-target", "8",
+              "-encoding", "UTF-8",
+              "-cp", patchCompileClasspath,
+              "-sourcepath", projectSourceRoots.collect { "$projectDir/$it" }.join(";"),
+              "-d", compileOutputDir.get().asFile.absolutePath] as List) +
+                    patchedSources.files.collect { it.absolutePath }
+    )
+    ignoreExitValue = false
+}
+
+tasks.register("patchedKemulatorJar") {
+    dependsOn "compilePatchedClasses"
+    outputs.file(distDir.map { it.file("KEmulator.jar") })
+    doLast {
+        def outDir = distDir.get().asFile
+        outDir.mkdirs()
+        def outJar = new File(outDir, "KEmulator.jar")
+        copy {
+            from baseKemulatorJar
+            into outDir
+            rename { "KEmulator.jar" }
+        }
+
+        def classFiles = fileTree(compileOutputDir.get().asFile).matching { include "**/*.class" }.files
+        if (classFiles.isEmpty()) {
+            throw new GradleException("No patched classes produced, aborting publish.")
+        }
+        exec {
+            workingDir compileOutputDir.get().asFile
+            commandLine jarExe.absolutePath, "uf", outJar.absolutePath, "."
+        }
+    }
+}
+
+tasks.register("publishHomeJar", Copy) {
+    dependsOn "patchedKemulatorJar"
+    from(distDir.map { it.file("KEmulator.jar") })
+    into("$projectDir/home")
+}
+
+tasks.named("assemble") {
+    dependsOn "patchedKemulatorJar"
+}
+
+tasks.named("build") {
+    dependsOn "publishHomeJar"
+}

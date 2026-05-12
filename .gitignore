@@ -24,6 +24,7 @@ hs_err_pid*
 
 *.cmd
 *.bat
+!gradlew.bat
 
 # compiled binaries
 bin
@@ -44,3 +45,7 @@ micro3d_*.jar
 KEmulator_x64.jar
 kemulator-debug.jar
 version.mf
+
+# Gradle (local cache + JDK bootstrap for patch build)
+.gradle/
+.gradle-dist/
