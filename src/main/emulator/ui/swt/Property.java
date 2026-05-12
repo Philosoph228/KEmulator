@@ -179,6 +179,10 @@ public final class Property implements IProperty, SelectionListener {
 	private int fontMediumSize;
 	private int fontLargeSize;
 	Combo controllerCombo;
+	private CLabel controllerStatusLabel;
+	private volatile boolean controllerAutoRefreshScheduled;
+	private volatile boolean controllerRefreshInProgress;
+	private volatile boolean controllerAutoRefreshAttempted;
 	private static String[] aStringArray661;
 	private IImage anIImage671;
 	private IImage anIImage674;
@@ -874,7 +878,18 @@ public final class Property implements IProperty, SelectionListener {
 		try {
 			if (f == null) {
 				FontData fd = setsShell.getFont().getFontData()[0];
-				fd.height = (fd.height / -fd.data.lfHeight) * 12;
+				float logicalHeight = Math.abs(fd.height);
+				try {
+					Object platformData = fd.getClass().getField("data").get(fd);
+					if (platformData != null) {
+						Object lfHeightObj = platformData.getClass().getField("lfHeight").get(platformData);
+						if (lfHeightObj instanceof Integer && ((Integer) lfHeightObj) != 0) {
+							logicalHeight = Math.abs(fd.height / (Integer) lfHeightObj) * 12f;
+						}
+					}
+				} catch (Exception ignored) {
+				}
+				fd.height = logicalHeight;
 				f = new Font(shell.getDisplay(), fd);
 			}
 
@@ -1186,6 +1201,12 @@ public final class Property implements IProperty, SelectionListener {
 		CLabel aCLabel646 = new CLabel(this.keyMapControllerComp, 0);
 		aCLabel646.setText(UILocale.get("OPTION_KEYMAP_CONTROLLER", "Controller:"));
 		aCLabel646.setLayoutData(layoutData);
+		this.controllerStatusLabel = new CLabel(this.keyMapControllerComp, 0);
+		GridData controllerStatusData = new GridData();
+		controllerStatusData.horizontalSpan = 3;
+		controllerStatusData.horizontalAlignment = 4;
+		this.controllerStatusLabel.setLayoutData(controllerStatusData);
+		this.controllerStatusLabel.setText(" ");
 		
 		this.method400();
 		
@@ -1409,8 +1430,35 @@ public final class Property implements IProperty, SelectionListener {
 		keymapRefreshBtn.setLayoutData(layoutData2);
 		keymapRefreshBtn.addSelectionListener(new SelectionAdapter() {
 			public void widgetSelected(SelectionEvent selectionEvent) {
-				Controllers.refresh(true);
-				method402();
+				if (controllerRefreshInProgress) {
+					return;
+				}
+				controllerAutoRefreshAttempted = false;
+				controllerRefreshInProgress = true;
+				// #region agent log
+				debugLog("run-1", "H2", "Property.java:keymapRefreshBtn", "refresh.click",
+						"thread=" + Thread.currentThread().getName() + ", beforeStatus=" + Controllers.getLastInitStatus());
+				// #endregion
+				Thread t = new Thread(new Runnable() {
+					public void run() {
+						try {
+							Controllers.refresh(true);
+						} finally {
+							display.asyncExec(new Runnable() {
+								public void run() {
+									method402();
+									controllerRefreshInProgress = false;
+									// #region agent log
+									debugLog("run-1", "H2", "Property.java:keymapRefreshBtn", "refresh.done",
+											"afterStatus=" + Controllers.getLastInitStatus() + ", comboCount=" + controllerCombo.getItemCount());
+									// #endregion
+								}
+							});
+						}
+					}
+				}, "controller-refresh-manual");
+				t.setDaemon(true);
+				t.start();
 			}
 		});
 		Button keymapClearBtn;
@@ -1519,6 +1567,70 @@ public final class Property implements IProperty, SelectionListener {
 			this.controllerCombo.add(Controllers.getController(i).getName());
 		}
 		this.controllerCombo.setText("Keyboard");
+		updateControllerStatusLabel();
+		if (Controllers.getControllersCount() == 0 && !Settings.disableControllers) {
+			if (controllerAutoRefreshAttempted) {
+				return;
+			}
+			controllerAutoRefreshAttempted = true;
+			scheduleControllerAutoRefresh();
+		}
+	}
+
+	private void updateControllerStatusLabel() {
+		if (this.controllerStatusLabel == null || this.controllerStatusLabel.isDisposed()) {
+			return;
+		}
+		this.controllerStatusLabel.setText(Controllers.getLastInitStatus());
+	}
+
+	private void scheduleControllerAutoRefresh() {
+		if (controllerAutoRefreshScheduled || controllerRefreshInProgress) {
+			return;
+		}
+		controllerAutoRefreshScheduled = true;
+		controllerRefreshInProgress = true;
+		Thread t = new Thread(new Runnable() {
+			public void run() {
+				// #region agent log
+				debugLog("run-1", "H5", "Property.java:scheduleControllerAutoRefresh", "autoRefresh.thread.start",
+						"thread=" + Thread.currentThread().getName());
+				// #endregion
+				try {
+					Controllers.refresh(true);
+				} finally {
+					display.asyncExec(new Runnable() {
+						public void run() {
+							controllerAutoRefreshScheduled = false;
+							controllerRefreshInProgress = false;
+							if (controllerCombo != null && !controllerCombo.isDisposed()) {
+								method402();
+							}
+							// #region agent log
+							debugLog("run-1", "H5", "Property.java:scheduleControllerAutoRefresh", "autoRefresh.ui.done",
+									"status=" + Controllers.getLastInitStatus() + ", comboCount=" + (controllerCombo == null ? -1 : controllerCombo.getItemCount()));
+							// #endregion
+						}
+					});
+				}
+			}
+		}, "controller-refresh-ui");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private static void debugLog(String runId, String hypothesisId, String location, String message, String data) {
+		try {
+			String safeData = data == null ? "" : data.replace("\\", "\\\\").replace("\"", "\\\"");
+			String safeMessage = message.replace("\\", "\\\\").replace("\"", "\\\"");
+			String safeLocation = location.replace("\\", "\\\\").replace("\"", "\\\"");
+			String line = "{\"sessionId\":\"b40659\",\"runId\":\"" + runId + "\",\"hypothesisId\":\"" + hypothesisId + "\",\"location\":\"" + safeLocation + "\",\"message\":\"" + safeMessage + "\",\"data\":{\"text\":\"" + safeData + "\"},\"timestamp\":" + System.currentTimeMillis() + "}";
+			FileWriter fw = new FileWriter("S:\\dev\\midp_project\\debug-b40659.log", true);
+			fw.write(line);
+			fw.write('\n');
+			fw.close();
+		} catch (Exception ignored) {
+		}
 	}
 
 	private void method404() {

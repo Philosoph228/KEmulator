@@ -847,7 +847,18 @@ public final class EmulatorScreen implements
 		try {
 			if (f == null) {
 				FontData fd = shell.getFont().getFontData()[0];
-				fd.height = (fd.height / -fd.data.lfHeight) * 12;
+				float logicalHeight = Math.abs(fd.height);
+				try {
+					Object platformData = fd.getClass().getField("data").get(fd);
+					if (platformData != null) {
+						Object lfHeightObj = platformData.getClass().getField("lfHeight").get(platformData);
+						if (lfHeightObj instanceof Integer && ((Integer) lfHeightObj) != 0) {
+							logicalHeight = Math.abs(fd.height / (Integer) lfHeightObj) * 12f;
+						}
+					}
+				} catch (Exception ignored) {
+				}
+				fd.height = logicalHeight;
 				f = new Font(shell.getDisplay(), fd);
 			}
 			shell.setFont(f);
