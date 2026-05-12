@@ -95,6 +95,11 @@ public final class Settings {
 	public static float axisFilter = 0.05f, axisThreshold = 0.7f;
 	public static boolean controllerInverseHor;
 	public static boolean controllerInverseVer;
+	public static int controllerInitTimeoutMs = 5000;
+	public static boolean disableControllers;
+	// backend order for auto: direct -> raw -> default
+	public static String controllerBackend = "auto";
+	public static boolean controllerVerbose;
 
 	// legacy tweaks
 	public static boolean hideEmulation;

@@ -609,6 +609,14 @@ public class Emulator implements Runnable {
 					AppSettings.uei = true;
 					continue;
 				}
+				if ("-no-controllers".equalsIgnoreCase(s)) {
+					Settings.disableControllers = true;
+					continue;
+				}
+				if ("-controller-verbose".equalsIgnoreCase(s)) {
+					Settings.controllerVerbose = true;
+					continue;
+				}
 			}
 
 			// Restart with additional arguments required for specific os or java version
@@ -633,7 +641,17 @@ public class Emulator implements Runnable {
 			if (platform.isX64()) Settings.micro3d = Settings.g3d = 1;
 
 			platform.load3D();
-			Controllers.refresh(true);
+			Thread controllerInitThread = new Thread(new Runnable() {
+				public void run() {
+					try {
+						Controllers.refresh(true);
+					} catch (Throwable t) {
+						t.printStackTrace();
+					}
+				}
+			}, "controller-init");
+			controllerInitThread.setDaemon(true);
+			controllerInitThread.start();
 			Emulator.emulatorimpl.getLogStream().stdout(getCmdVersionString() + " Running on "
 					+ System.getProperty("os.name") + ' ' + System.getProperty("os.arch")
 					+ " (" + System.getProperty("os.version") + "), Java: "
@@ -831,6 +849,10 @@ public class Emulator implements Runnable {
 				AppSettings.xrayBuffer = true;
 			} else if (key.equalsIgnoreCase("hide")) {
 				Settings.hideEmulation = true;
+			} else if (key.equalsIgnoreCase("no-controllers")) {
+				Settings.disableControllers = true;
+			} else if (key.equalsIgnoreCase("controller-verbose")) {
+				Settings.controllerVerbose = true;
 			} else if (value != null) {
 				if (key.equalsIgnoreCase("jar")) {
 					try {
@@ -867,6 +889,10 @@ public class Emulator implements Runnable {
 					}
 				} else if (key.equalsIgnoreCase("key")) {
 					KeyMapping.keyArg(value);
+				} else if (key.equalsIgnoreCase("controller-backend")) {
+					Settings.controllerBackend = value;
+				} else if (key.equalsIgnoreCase("controller-timeout")) {
+					Settings.controllerInitTimeoutMs = Integer.parseInt(value);
 				} else if (key.equals("new-project")) {
 					new Property();
 					IdeaUtils.createProjectCLI(value);
